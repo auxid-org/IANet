@@ -1,0 +1,49 @@
+# Configuration for tools/authorship_map.py. The rules are in docs/AI-HUMAN-MAP-SPEC.md.
+# Top-level keys first: a key after an [[area]] table belongs to that table.
+engineers = ["*@iasoft.dev"]
+excluded = ["src/*/vendor/**"]
+excluded_label = "vendored third-party code"
+not_code = ["**/*.md", "docs/**", "LICENSE*", "Doxyfile", "**/*.png", "**/*.jpg", "**/*.svg", "**/*.ico", "**/*.crt", "**/*.key", ".vscode/**", "**/package-lock.json", "**/.DS_Store"]
+
+# Commits that only changed licence headers and licence text.
+[[mechanical]]
+commit = "ee71c25"
+reason = "Licence headers only"
+
+# Commits Claude wrote that were merged without a Co-Authored-By trailer.
+[[recorded]]
+commit = "06c3a3e"
+author = "Claude"
+reason = "Written by Claude; merged without a Co-Authored-By trailer"
+
+[[recorded]]
+commit = "69eff3a"
+author = "Claude"
+reason = "Written by Claude; merged without a Co-Authored-By trailer"
+
+[[recorded]]
+commit = "ab07436"
+author = "Claude"
+reason = "Written by Claude; merged without a Co-Authored-By trailer"
+
+[[recorded]]
+commit = "1900421"
+author = "Claude"
+reason = "Written by Claude; merged without a Co-Authored-By trailer"
+
+
+[[area]]
+name = "Library"
+paths = ["src/**"]
+
+[[area]]
+name = "Tests"
+paths = ["tests/**"]
+
+[[area]]
+name = "Build"
+paths = ["cmake/**", "**/CMakeLists.txt", "CMakePresets.json"]
+
+[[area]]
+name = "CI and tools"
+paths = [".github/**", "tools/**", ".*"]

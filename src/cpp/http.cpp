@@ -1,8 +1,3 @@
-/**
- * @file http.cpp
- * @brief HTTP/1.x client, server, and message parse/serialize implementation.
- */
-
 // IANet: Cross-Platform Networking Library for C++
 //
 // Copyright (C) 2026 I-A-S (ias@iasoft.dev)
@@ -15,11 +10,10 @@
 module;
 
 #include <algorithm>
-#include <charconv>
-#include <string_view>
-#include <system_error>
+#include <array>
 #include <utility>
 
+#include <auxid/macros.hpp>
 #include <vendor/picohttpparser/picohttpparser.h>
 
 module ianet.http;
@@ -30,332 +24,310 @@ namespace ianet
 
   namespace
   {
-    // Bodies are read in pieces of at most this size, so memory use follows what
-    // the peer actually sends and not the length it claims.
+    // Bodies are read in pieces of at most this size, so memory use follows what the peer actually sends and not the
+    // length it claims.
     constexpr usize MAX_BODY_CHUNK = 64 * 1024;
+    // The first line and the headers together. Without a limit, a peer could send headers forever.
+    constexpr usize MAX_HEAD_SIZE = 64 * 1024;
+    constexpr usize MAX_HEADERS = 100;
 
-    auto is_content_length(std::string_view name) -> bool
+    using Headers = Vec<Pair<String, String>>;
+
+    // The first line and the headers of a message.
+    struct Head
     {
-      constexpr std::string_view expected = "content-length";
-      return std::equal(name.begin(), name.end(), expected.begin(), expected.end(), [](char a, char b) {
-        return (a >= 'A' && a <= 'Z' ? static_cast<char>(a + ('a' - 'A')) : a) == b;
-      });
+      String method; // Of a request,
+      String path;
+      int status{}; // and of a response.
+      String message;
+      int minor_version{};
+      Headers headers;
+      usize size{}; // Up to the body.
+    };
+
+    enum class Kind
+    {
+      request,
+      response,
+    };
+
+    // Nothing if the end of the headers is not there yet. `seen` is how much of the text was looked at before.
+    AU_TRUSTED("the parser only reads the text, and what it points to is copied while the text is still there")
+
+    auto parse_head(Kind kind, Span<const u8> text, usize seen) -> Result<Option<Head>>
+    {
+      const char *data = reinterpret_cast<const char *>(text.data());
+      std::array<phr_header, MAX_HEADERS> headers{};
+      size_t count = headers.size();
+      const char *first = nullptr;
+      const char *second = nullptr;
+      size_t first_size = 0;
+      size_t second_size = 0;
+      Head head;
+      const int parsed = kind == Kind::request
+                             ? phr_parse_request(data, text.size(), &first, &first_size, &second, &second_size,
+                                                 &head.minor_version, headers.data(), &count, seen)
+                             : phr_parse_response(data, text.size(), &head.minor_version, &head.status, &first,
+                                                  &first_size, headers.data(), &count, seen);
+      if (parsed == -2)
+        return Option<Head>{};
+      if (parsed <= 0)
+        return fail(kind == Kind::request ? "failed to parse http request" : "failed to parse http response");
+      if (kind == Kind::request)
+      {
+        head.method = String(first, first_size);
+        head.path = String(second, second_size);
+      }
+      else
+        head.message = String(first, first_size);
+      for (size_t i = 0; i < count; ++i)
+      {
+        // A header that goes on in the next line has no name there. The standard says to refuse those.
+        if (headers[i].name == nullptr)
+          return fail("a header spans several lines");
+        head.headers.push_back(
+            {String(headers[i].name, headers[i].name_len), String(headers[i].value, headers[i].value_len)});
+      }
+      head.size = static_cast<usize>(parsed);
+      return Option<Head>(std::move(head));
     }
 
-    // Returns the body length given by the headers, or 0 when they don't give one.
-    // The value has to be digits only, and repeated headers have to agree.
-    auto parse_content_length(const phr_header *headers, size_t num_headers) -> Result<usize>
+    auto lower(char c) -> char
     {
-      usize length = 0;
-      bool found = false;
+      return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+    }
 
-      for (size_t i = 0; i != num_headers; ++i)
+    auto is_header(StringView name, StringView lower_case) -> bool
+    {
+      if (name.size() != lower_case.size())
+        return false;
+      for (usize i = 0; i < lower_case.size(); ++i)
+        if (lower(name[i]) != lower_case[i])
+          return false;
+      return true;
+    }
+
+    // Returns the body length given by the headers, or nothing when they don't give one. The value has to be digits
+    // only, and repeated headers have to agree.
+    auto content_length(const Headers &headers) -> Result<Option<usize>>
+    {
+      Option<usize> length;
+      for (const auto &header : headers)
       {
-        if (headers[i].name == nullptr || !is_content_length({headers[i].name, headers[i].name_len}))
+        // Reading such a body as it is would mix its parts up with the data.
+        if (is_header(header.first, "transfer-encoding"))
+          return fail("Transfer-Encoding is not supported");
+        if (!is_header(header.first, "content-length"))
           continue;
-
-        const char *first = headers[i].value;
-        const char *last = first + headers[i].value_len;
-
         usize value = 0;
-        const auto parsed = std::from_chars(first, last, value);
-        if (parsed.ec != std::errc{} || parsed.ptr != last)
+        const String &text = header.second;
+        if (text.empty())
           return fail("invalid Content-Length header");
-        if (found && value != length)
+        for (const char c : text)
+        {
+          if (c < '0' || c > '9')
+            return fail("invalid Content-Length header");
+          const usize digit = static_cast<usize>(c - '0');
+          if (value > (~usize{0} - digit) / 10)
+            return fail("invalid Content-Length header");
+          value = value * 10 + digit;
+        }
+        if (length.has_value() && value != *length)
           return fail("conflicting Content-Length headers");
-
         length = value;
-        found = true;
       }
-
       return length;
     }
 
-    // Appends to @p body until it holds @p content_length bytes.
-    auto receive_body(Connection &conn, Vec<u8> &body, usize content_length) -> Result<void>
+    struct Message
     {
-      while (body.size() < content_length)
+      Head head;
+      Vec<u8> body;
+    };
+
+    auto receive_message(HttpConnection_T &conn, Kind kind) -> Result<Message>
+    {
+      // It may start with what came together with the message before it.
+      Vec<u8> data = std::move(conn.rest);
+      conn.rest = Vec<u8>{};
+      Message message;
+      usize seen = 0;
+      while (true)
       {
-        const usize to_read = std::min(content_length - body.size(), MAX_BODY_CHUNK);
-        auto recv_r = connection_receive(conn, to_read);
-        if (recv_r.is_err())
-          return fail(std::move(recv_r.unwrap_err()).ctx("failed to receive body"));
-
-        auto chunk = std::move(recv_r.unwrap());
+        if (!data.empty())
+        {
+          auto parsed = AU_TRY(parse_head(kind, data, seen));
+          if (parsed.has_value())
+          {
+            message.head = std::move(*parsed);
+            break;
+          }
+        }
+        seen = data.size();
+        if (seen >= MAX_HEAD_SIZE)
+          return fail("the http headers are too large");
+        auto received = connection_receive(conn.conn, 4096);
+        if (received.is_err())
+          return fail(std::move(received.unwrap_err()).ctx("failed to receive"));
+        const Vec<u8> chunk = std::move(received.unwrap());
         if (chunk.empty())
-          return fail("connection closed by peer while reading body");
-
-        body.insert(body.end(), chunk.begin(), chunk.end());
+          return fail("connection closed by peer");
+        data.insert(data.end(), chunk.begin(), chunk.end());
       }
 
-      return Result<void>();
+      AU_TRY_VAR(length, content_length(message.head.headers));
+      const Span<const u8> after = Span<const u8>(data).subspan(message.head.size);
+      // A request without a length has no body. A response without one ends with the connection, and its reader gets
+      // what is there.
+      const usize wanted = length.has_value() ? *length : kind == Kind::request ? 0 : after.size();
+      const usize here = std::min(wanted, after.size());
+      for (const u8 b : after.first(here))
+        message.body.push_back(b);
+      for (const u8 b : after.subspan(here))
+        conn.rest.push_back(b);
+
+      while (message.body.size() < wanted)
+      {
+        auto received = connection_receive(conn.conn, std::min(wanted - message.body.size(), MAX_BODY_CHUNK));
+        if (received.is_err())
+          return fail(std::move(received.unwrap_err()).ctx("failed to receive body"));
+        const Vec<u8> chunk = std::move(received.unwrap());
+        if (chunk.empty())
+          return fail("connection closed by peer while reading body");
+        message.body.insert(message.body.end(), chunk.begin(), chunk.end());
+      }
+      return message;
+    }
+
+    // Whoever controls a line break in one of these could add headers, or a whole message.
+    auto is_one_line(StringView text) -> bool
+    {
+      for (const char c : text)
+        if (c == '\r' || c == '\n' || c == '\0')
+          return false;
+      return true;
+    }
+
+    auto is_token(StringView text) -> bool
+    {
+      for (const char c : text)
+        if (static_cast<u8>(c) <= 0x20 || static_cast<u8>(c) == 0x7F || c == ':')
+          return false;
+      return !text.empty();
+    }
+
+    auto send_message(HttpConnection_T &conn, String head, const Headers &headers, const Vec<u8> &body) -> Result<void>
+    {
+      bool has_length = false;
+      for (const auto &header : headers)
+      {
+        if (!is_token(header.first) || !is_one_line(header.second))
+          return fail("a header has a character that is not allowed");
+        has_length = has_length || is_header(header.first, "content-length");
+        head.append(header.first);
+        head.append(": ");
+        head.append(header.second);
+        head.append("\r\n");
+      }
+      if (!body.empty() && !has_length)
+        head.append(String::format("Content-Length: {}\r\n", body.size()));
+      head.append("\r\n");
+      AU_TRY_DISCARD(connection_send(conn.conn, head.as_bytes()));
+      if (!body.empty())
+        AU_TRY_DISCARD(connection_send(conn.conn, body));
+      return {};
     }
   } // namespace
 
   auto create_http_client(Context &ctx) -> Result<HttpClient>
   {
-    (void) ctx;
+    if (!ctx)
+      return fail("the networking context is empty");
     return make_box<HttpClient_T>();
   }
 
   auto http_client_connect(HttpClient &client, const String &address, u16 port) -> Result<HttpConnection>
   {
-    (void) client;
-
-    auto ctx_r = create_context();
-    if (ctx_r.is_err())
-      return fail("failed to create context for http client connect");
-
-    auto ctx = std::move(ctx_r.unwrap());
-
-    auto sock_cli_r = create_socket_client(ctx, EProtocolType::TCP);
-    if (sock_cli_r.is_err())
-      return fail(std::move(sock_cli_r.unwrap_err()).ctx("failed to create socket client"));
-
-    auto sock_cli = std::move(sock_cli_r.unwrap());
-
-    auto conn_r = socket_client_connect(sock_cli, address, port);
-    if (conn_r.is_err())
-      return fail(std::move(conn_r.unwrap_err()).ctx("failed to connect"));
-
-    auto http_conn = make_box<HttpConnection_T>();
-    http_conn->conn = std::move(conn_r.unwrap());
-    return http_conn;
+    if (!client)
+      return fail("the http client is empty");
+    AU_TRY_VAR(ctx, create_context());
+    AU_TRY_VAR(socket, create_socket_client(ctx, EProtocolType::TCP));
+    auto connected = socket_client_connect(socket, address, port);
+    if (connected.is_err())
+      return fail(std::move(connected.unwrap_err()).ctx("failed to connect"));
+    auto conn = make_box<HttpConnection_T>();
+    conn->conn = std::move(connected.unwrap());
+    return conn;
   }
 
   auto create_http_server(Context &ctx, u16 port) -> Result<HttpServer>
   {
-    auto sock_srv_r = create_socket_server(ctx, EProtocolType::TCP, port);
-    if (sock_srv_r.is_err())
-      return fail(std::move(sock_srv_r.unwrap_err()).ctx("failed to create socket server"));
-
+    auto created = create_socket_server(ctx, EProtocolType::TCP, port);
+    if (created.is_err())
+      return fail(std::move(created.unwrap_err()).ctx("failed to create socket server"));
     auto server = make_box<HttpServer_T>();
-    server->sock_server = std::move(sock_srv_r.unwrap());
+    server->sock_server = std::move(created.unwrap());
     return server;
   }
 
   auto http_server_accept(HttpServer &server) -> Result<HttpConnection>
   {
-    auto conn_r = socket_server_accept(server->sock_server);
-    if (conn_r.is_err())
-      return fail(std::move(conn_r.unwrap_err()).ctx("failed to accept connection"));
-
-    auto http_conn = make_box<HttpConnection_T>();
-    http_conn->conn = std::move(conn_r.unwrap());
-    return http_conn;
+    if (!server)
+      return fail("the http server is empty");
+    auto accepted = socket_server_accept(server->sock_server);
+    if (accepted.is_err())
+      return fail(std::move(accepted.unwrap_err()).ctx("failed to accept connection"));
+    auto conn = make_box<HttpConnection_T>();
+    conn->conn = std::move(accepted.unwrap());
+    return conn;
   }
 
   auto http_connection_send_request(HttpConnection &conn, const HttpRequest &req) -> Result<void>
   {
-    String buf;
-    buf.append(req.method);
-    buf.append(" ");
-    buf.append(req.path);
-    buf.append(String::format(" HTTP/1.{}\r\n", req.minor_version));
-
-    for (const auto &header : req.headers)
-    {
-      buf.append(header.first);
-      buf.append(": ");
-      buf.append(header.second);
-      buf.append("\r\n");
-    }
-
-    if (!req.body.empty())
-    {
-      buf.append(String::format("Content-Length: {}\r\n", req.body.size()));
-    }
-    buf.append("\r\n");
-
-    auto send_r = connection_send(conn->conn, Span<const u8>(reinterpret_cast<const u8 *>(buf.data()), buf.size()));
-    if (send_r.is_err())
-      return send_r;
-
-    if (!req.body.empty())
-    {
-      auto send_r2 = connection_send(conn->conn, Span<const u8>(req.body.data(), req.body.size()));
-      if (send_r2.is_err())
-        return send_r2;
-    }
-
-    return Result<void>();
+    if (!conn)
+      return fail("the http connection is empty");
+    if (!is_token(req.method) || !is_one_line(req.path) || req.path.empty() || req.path.find(' ') != String::npos)
+      return fail("the method or the path has a character that is not allowed");
+    return send_message(*conn, String::format("{} {} HTTP/1.{}\r\n", req.method, req.path, req.minor_version),
+                        req.headers, req.body);
   }
 
   auto http_connection_send_response(HttpConnection &conn, const HttpResponse &res) -> Result<void>
   {
-    String buf;
-    buf.append(String::format("HTTP/1.{} {} ", res.minor_version, res.status_code));
-    buf.append(res.status_message);
-    buf.append("\r\n");
-
-    for (const auto &header : res.headers)
-    {
-      buf.append(header.first);
-      buf.append(": ");
-      buf.append(header.second);
-      buf.append("\r\n");
-    }
-
-    if (!res.body.empty())
-    {
-      buf.append(String::format("Content-Length: {}\r\n", res.body.size()));
-    }
-    buf.append("\r\n");
-
-    auto send_r = connection_send(conn->conn, Span<const u8>(reinterpret_cast<const u8 *>(buf.data()), buf.size()));
-    if (send_r.is_err())
-      return send_r;
-
-    if (!res.body.empty())
-    {
-      auto send_r2 = connection_send(conn->conn, Span<const u8>(res.body.data(), res.body.size()));
-      if (send_r2.is_err())
-        return send_r2;
-    }
-
-    return Result<void>();
+    if (!conn)
+      return fail("the http connection is empty");
+    if (!is_one_line(res.status_message))
+      return fail("the status message has a character that is not allowed");
+    return send_message(*conn,
+                        String::format("HTTP/1.{} {} {}\r\n", res.minor_version, res.status_code, res.status_message),
+                        res.headers, res.body);
   }
 
   auto http_connection_receive_response(HttpConnection &conn) -> Result<HttpResponse>
   {
-    Vec<u8> buf;
-    int minor_version;
-    int status;
-    const char *msg;
-    size_t msg_len;
-    struct phr_header headers[100];
-    size_t num_headers;
-    int pret;
-
-    while (true)
-    {
-      auto recv_r = connection_receive(conn->conn, 4096);
-      if (recv_r.is_err())
-        return fail(std::move(recv_r.unwrap_err()).ctx("failed to receive"));
-
-      auto chunk = std::move(recv_r.unwrap());
-      if (chunk.empty())
-        return fail("connection closed by peer");
-
-      buf.reserve(buf.size() + chunk.size());
-      for (auto b : chunk)
-      {
-        buf.push_back(b);
-      }
-
-      num_headers = sizeof(headers) / sizeof(headers[0]);
-      pret = phr_parse_response(reinterpret_cast<const char *>(buf.data()), buf.size(), &minor_version, &status, &msg,
-                                &msg_len, headers, &num_headers, 0);
-
-      if (pret > 0)
-        break;
-      else if (pret == -1)
-        return fail("failed to parse http response");
-    }
-
+    if (!conn)
+      return fail("the http connection is empty");
+    AU_TRY_VAR(message, receive_message(*conn, Kind::response));
     HttpResponse res;
-    res.minor_version = minor_version;
-    res.status_code = static_cast<u16>(status);
-    res.status_message = String(msg, msg_len);
-
-    auto content_length_r = parse_content_length(headers, num_headers);
-    if (content_length_r.is_err())
-      return fail(std::move(content_length_r.unwrap_err()));
-
-    for (size_t i = 0; i != num_headers; ++i)
-    {
-      String name(headers[i].name, headers[i].name_len);
-      String value(headers[i].value, headers[i].value_len);
-      res.headers.push_back(Pair<String, String>(name, value));
-    }
-
-    usize header_size = static_cast<usize>(pret);
-    usize body_bytes_read = buf.size() - header_size;
-
-    if (body_bytes_read > 0)
-    {
-      res.body.reserve(res.body.size() + body_bytes_read);
-      for (usize i = 0; i < body_bytes_read; ++i)
-      {
-        res.body.push_back(buf[header_size + i]);
-      }
-    }
-
-    auto body_r = receive_body(conn->conn, res.body, content_length_r.unwrap());
-    if (body_r.is_err())
-      return fail(std::move(body_r.unwrap_err()));
-
+    res.minor_version = message.head.minor_version;
+    res.status_code = static_cast<u16>(message.head.status);
+    res.status_message = std::move(message.head.message);
+    res.headers = std::move(message.head.headers);
+    res.body = std::move(message.body);
     return res;
   }
 
   auto http_connection_receive_request(HttpConnection &conn) -> Result<HttpRequest>
   {
-    Vec<u8> buf;
-    const char *method, *path;
-    size_t method_len, path_len;
-    int minor_version;
-    struct phr_header headers[100];
-    size_t num_headers;
-    int pret;
-
-    while (true)
-    {
-      auto recv_r = connection_receive(conn->conn, 4096);
-      if (recv_r.is_err())
-        return fail(std::move(recv_r.unwrap_err()).ctx("failed to receive"));
-
-      auto chunk = std::move(recv_r.unwrap());
-      if (chunk.empty())
-        return fail("connection closed by peer");
-
-      buf.reserve(buf.size() + chunk.size());
-      for (auto b : chunk)
-      {
-        buf.push_back(b);
-      }
-
-      num_headers = sizeof(headers) / sizeof(headers[0]);
-      pret = phr_parse_request(reinterpret_cast<const char *>(buf.data()), buf.size(), &method, &method_len, &path,
-                               &path_len, &minor_version, headers, &num_headers, 0);
-
-      if (pret > 0)
-        break;
-      else if (pret == -1)
-        return fail("failed to parse http request");
-    }
-
+    if (!conn)
+      return fail("the http connection is empty");
+    AU_TRY_VAR(message, receive_message(*conn, Kind::request));
     HttpRequest req;
-    req.method = String(method, method_len);
-    req.path = String(path, path_len);
-    req.minor_version = minor_version;
-
-    auto content_length_r = parse_content_length(headers, num_headers);
-    if (content_length_r.is_err())
-      return fail(std::move(content_length_r.unwrap_err()));
-
-    for (size_t i = 0; i != num_headers; ++i)
-    {
-      String name(headers[i].name, headers[i].name_len);
-      String value(headers[i].value, headers[i].value_len);
-      req.headers.push_back(Pair<String, String>(name, value));
-    }
-
-    usize header_size = static_cast<usize>(pret);
-    usize body_bytes_read = buf.size() - header_size;
-
-    if (body_bytes_read > 0)
-    {
-      req.body.reserve(req.body.size() + body_bytes_read);
-      for (usize i = 0; i < body_bytes_read; ++i)
-      {
-        req.body.push_back(buf[header_size + i]);
-      }
-    }
-
-    auto body_r = receive_body(conn->conn, req.body, content_length_r.unwrap());
-    if (body_r.is_err())
-      return fail(std::move(body_r.unwrap_err()));
-
+    req.method = std::move(message.head.method);
+    req.path = std::move(message.head.path);
+    req.minor_version = message.head.minor_version;
+    req.headers = std::move(message.head.headers);
+    req.body = std::move(message.body);
     return req;
   }
 } // namespace ianet

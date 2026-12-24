@@ -32,7 +32,7 @@ export namespace ianet
   {
     String method;                     ///< Request method (e.g. `"GET"`, `"POST"`).
     String path;                       ///< Request target path (e.g. `"/api/ping"`).
-    int minor_version;                 ///< HTTP minor version (0 or 1).
+    int minor_version{1};              ///< HTTP minor version (0 or 1).
     Vec<Pair<String, String>> headers; ///< Header field name/value pairs.
     Vec<u8> body;                      ///< Optional request body.
   };
@@ -40,8 +40,8 @@ export namespace ianet
   /** @brief HTTP/1.x response message. */
   struct HttpResponse
   {
-    int minor_version;                 ///< HTTP minor version (0 or 1).
-    u16 status_code;                   ///< Numeric status code (e.g. 200).
+    int minor_version{1};              ///< HTTP minor version (0 or 1).
+    u16 status_code{200};              ///< Numeric status code (e.g. 200).
     String status_message;             ///< Reason phrase (e.g. `"OK"`).
     Vec<Pair<String, String>> headers; ///< Header field name/value pairs.
     Vec<u8> body;                      ///< Optional response body.
@@ -60,6 +60,7 @@ export namespace ianet
   struct HttpConnection_T
   {
     Box<Connection_T> conn;
+    Vec<u8> rest; // What came after the last message, and belongs to the next one.
   };
 
   /// @endcond
@@ -103,7 +104,9 @@ export namespace ianet
   /**
    * @brief Serializes and sends an HTTP request.
    * @param conn  Active HTTP connection.
-   * @param req   Request to send; `Content-Length` is added when @p req has a body.
+   * @param req   Request to send; `Content-Length` is added when @p req has a body
+   *              and its headers do not have it. Fails when a line break in the method, the path or a header would
+   *              change the message.
    */
   auto http_connection_send_request(HttpConnection &conn, const HttpRequest &req) -> Result<void>;
 
@@ -111,7 +114,8 @@ export namespace ianet
    * @brief Receives and parses an HTTP response.
    * @param conn  Active HTTP connection.
    * @return Parsed response including body (reads until `Content-Length` is satisfied). Fails when
-   *         `Content-Length` is not a plain decimal number or repeated headers disagree.
+   *         `Content-Length` is not a plain decimal number or repeated headers disagree, when the headers
+   *         are larger than 64 KiB, and for `Transfer-Encoding`, which is not supported.
    */
   auto http_connection_receive_response(HttpConnection &conn) -> Result<HttpResponse>;
 
@@ -119,14 +123,17 @@ export namespace ianet
    * @brief Receives and parses an HTTP request.
    * @param conn  Active HTTP connection (typically from @ref http_server_accept).
    * @return Parsed request including body (reads until `Content-Length` is satisfied). Fails when
-   *         `Content-Length` is not a plain decimal number or repeated headers disagree.
+   *         `Content-Length` is not a plain decimal number or repeated headers disagree, when the headers
+   *         are larger than 64 KiB, and for `Transfer-Encoding`, which is not supported.
    */
   auto http_connection_receive_request(HttpConnection &conn) -> Result<HttpRequest>;
 
   /**
    * @brief Serializes and sends an HTTP response.
    * @param conn  Active HTTP connection.
-   * @param res   Response to send; `Content-Length` is added when @p res has a body.
+   * @param res   Response to send; `Content-Length` is added when @p res has a body
+   *              and its headers do not have it. Fails when a line break in the status message or a header would
+   *              change the message.
    */
   auto http_connection_send_response(HttpConnection &conn, const HttpResponse &res) -> Result<void>;
 } // namespace ianet

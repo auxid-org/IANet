@@ -22,6 +22,7 @@ module;
 export module ianet.tls;
 
 export import ianet;
+import ianet.crypto;
 
 export namespace ianet
 {
@@ -38,8 +39,8 @@ export namespace ianet
   struct TlsConfig
   {
     ETlsVerifyMode verify_mode = ETlsVerifyMode::Required; ///< Client/server verification mode.
-    String cert_file;          ///< Path to PEM certificate (required for servers).
-    String key_file;           ///< Path to PEM private key (required for servers).
+    String cert_file;                                      ///< Path to PEM certificate (required for servers).
+    String key_file;                                       ///< Path to PEM private key (required for servers).
     String ca_file;            ///< Path to PEM CA bundle (required for client verification).
     String expected_peer_name; ///< Client-side DNS/IP identity; defaults to the connection address.
     /// Client-side: also accept a single-label RFC 6125 wildcard subjectAltName
@@ -51,9 +52,9 @@ export namespace ianet
   /// @cond INTERNAL
   struct TlsContext_T
   {
-    void *impl{};
-
-    ~TlsContext_T();
+    crypto::TlsContext context;
+    bool is_server{};
+    String expected_peer_name;
   };
 
   /// @endcond
@@ -73,6 +74,9 @@ export namespace ianet
    */
   auto create_tls_client_context(const TlsConfig &config) -> Result<TlsContext>;
 
+  /** @brief Another handle to the same context, for a second owner. */
+  auto share_tls_context(const TlsContext &tls) -> Result<TlsContext>;
+
   /**
    * @brief Connects to a remote host and performs the TLS handshake.
    * @param client   TCP client from @ref create_socket_client.
@@ -89,14 +93,3 @@ export namespace ianet
    */
   auto tls_server_accept(SocketServer &server, TlsContext &tls) -> Result<Connection>;
 } // namespace ianet
-
-/// @cond INTERNAL
-namespace ianet
-{
-  using namespace au;
-  auto __tls_context_impl(TlsContext &tls) -> void *;
-  auto __tls_context_is_server(TlsContext &tls) -> bool;
-  auto __setup_tls_session(NativeSocket *sock, TlsContext &tls, const String &peer_name) -> Result<void *>;
-} // namespace ianet
-
-/// @endcond

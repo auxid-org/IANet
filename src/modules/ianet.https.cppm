@@ -31,52 +31,28 @@ export namespace ianet
   struct HttpsServer_T
   {
     Box<SocketServer_T> sock_server;
-    TlsContext *tls{};
+    TlsContext tls;
   };
+
   /// @endcond
 
-  /** @brief Opaque HTTPS server (TCP listener + TLS context reference). */
+  /** @brief Opaque HTTPS server (TCP listener and TLS context). */
   using HttpsServer = Box<HttpsServer_T>;
 
   /**
    * @brief Creates an HTTPS server listening on @p port.
    * @param ctx   Active networking context.
    * @param port  Local TCP port.
-   * @param tls   Server TLS context (must outlive the server).
+   * @param tls   Server TLS context. The server keeps a share of it.
    */
-  inline auto create_https_server(Context &ctx, u16 port, TlsContext &tls) -> Result<HttpsServer>
-  {
-    auto sock_srv_r = create_socket_server(ctx, EProtocolType::TCP, port);
-
-    if (sock_srv_r.is_err())
-      return fail(std::move(sock_srv_r.unwrap_err()).ctx("failed to create socket server"));
-
-    auto server = make_box<HttpsServer_T>();
-    server->sock_server = std::move(sock_srv_r.unwrap());
-    server->tls = &tls;
-
-    return server;
-  }
+  auto create_https_server(Context &ctx, u16 port, TlsContext &tls) -> Result<HttpsServer>;
 
   /**
    * @brief Accepts an incoming HTTPS connection and completes the TLS handshake.
    * @param server  HTTPS server from @ref create_https_server.
    * @return An @ref HttpConnection ready for HTTP request/response I/O.
    */
-  inline auto https_server_accept(HttpsServer &server) -> Result<HttpConnection>
-  {
-    if (server->tls == nullptr)
-      return fail("HTTPS server has no TLS context");
-
-    auto conn_r = tls_server_accept(server->sock_server, *server->tls);
-    if (conn_r.is_err())
-      return fail(std::move(conn_r.unwrap_err()).ctx("failed to accept TLS connection"));
-
-    auto http_conn = make_box<HttpConnection_T>();
-    http_conn->conn = std::move(conn_r.unwrap());
-
-    return http_conn;
-  }
+  auto https_server_accept(HttpsServer &server) -> Result<HttpConnection>;
 
   /**
    * @brief Connects to a remote HTTPS host and completes the TLS handshake.
@@ -85,32 +61,6 @@ export namespace ianet
    * @param port     Remote port.
    * @param tls      Client TLS context.
    */
-  inline auto https_client_connect(HttpClient &client, const String &address, u16 port, TlsContext &tls)
-      -> Result<HttpConnection>
-  {
-    (void) client;
-
-    auto ctx_r = create_context();
-    if (ctx_r.is_err())
-      return fail("failed to create context for https client connect");
-
-    auto connect_ctx = std::move(ctx_r.unwrap());
-
-    auto sock_cli_r = create_socket_client(connect_ctx, EProtocolType::TCP);
-
-    if (sock_cli_r.is_err())
-      return fail(std::move(sock_cli_r.unwrap_err()).ctx("failed to create socket client"));
-
-    auto sock_cli = std::move(sock_cli_r.unwrap());
-
-    auto conn_r = tls_client_connect(sock_cli, address, port, tls);
-
-    if (conn_r.is_err())
-      return fail(std::move(conn_r.unwrap_err()).ctx("failed to connect"));
-
-    auto http_conn = make_box<HttpConnection_T>();
-    http_conn->conn = std::move(conn_r.unwrap());
-
-    return http_conn;
-  }
+  auto https_client_connect(HttpClient &client, const String &address, u16 port, TlsContext &tls)
+      -> Result<HttpConnection>;
 } // namespace ianet

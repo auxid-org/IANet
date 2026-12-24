@@ -123,24 +123,6 @@
       }
     },
     {
-      "name": "IANet-x64-windows-msvc",
-      "displayName": "IANet Windows x64 (Ninja MSVC)",
-      "inherits": "x64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-x64-windows-msvc-shared",
-      "displayName": "IANet Windows x64 (MSVC, Shared lib)",
-      "inherits": "x64-windows-msvc-shared",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
       "name": "IANet-x64-windows-clang",
       "displayName": "IANet Windows x64 (Ninja Clang)",
       "inherits": "x64-windows-clang",
@@ -177,75 +159,12 @@
       }
     },
     {
-      "name": "IANet-arm64-windows-msvc",
-      "displayName": "IANet Windows ARM64 (Ninja MSVC)",
-      "inherits": "arm64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-arm64-windows-msvc-shared",
-      "displayName": "IANet Windows ARM64 (MSVC, Shared lib)",
-      "inherits": "arm64-windows-msvc-shared",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-x64-windows",
-      "displayName": "IANet Windows x64 (Visual Studio 2026)",
-      "inherits": "x64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-arm64-windows",
-      "displayName": "IANet Windows ARM64 (Visual Studio 2026)",
-      "inherits": "arm64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
-      }
-    },
-    {
       "name": "IANet-wasm32-emscripten",
       "displayName": "IANet WebAssembly (Clang)",
       "inherits": "wasm32-emscripten",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/wasm32-emscripten-clang.cmake"
-      }
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench",
-      "displayName": "IANet Windows x64 (MSVC, Benchmarks)",
-      "inherits": "x64-windows-msvc-bench",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench-pgo-gen",
-      "displayName": "IANet Windows x64 (MSVC, Benchmarks, PGO instrument)",
-      "inherits": "x64-windows-msvc-bench-pgo-gen",
-      "binaryDir": "${sourceDir}/out/build/IANet-x64-windows-msvc-bench-pgo",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench-pgo",
-      "displayName": "IANet Windows x64 (MSVC, Benchmarks, PGO optimized)",
-      "inherits": "x64-windows-msvc-bench-pgo",
-      "binaryDir": "${sourceDir}/out/build/IANet-x64-windows-msvc-bench-pgo",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
       }
     },
     {
@@ -348,14 +267,6 @@
       "configurePreset": "IANet-x64-windows-mingw-gcc"
     },
     {
-      "name": "IANet-x64-windows-msvc",
-      "configurePreset": "IANet-x64-windows-msvc"
-    },
-    {
-      "name": "IANet-x64-windows-msvc-shared",
-      "configurePreset": "IANet-x64-windows-msvc-shared"
-    },
-    {
       "name": "IANet-x64-windows-clang",
       "configurePreset": "IANet-x64-windows-clang"
     },
@@ -372,56 +283,8 @@
       "configurePreset": "IANet-arm64-windows-clang-shared"
     },
     {
-      "name": "IANet-arm64-windows-msvc",
-      "configurePreset": "IANet-arm64-windows-msvc"
-    },
-    {
-      "name": "IANet-arm64-windows-msvc-shared",
-      "configurePreset": "IANet-arm64-windows-msvc-shared"
-    },
-    {
-      "name": "IANet-x64-windows",
-      "configurePreset": "IANet-x64-windows"
-    },
-    {
-      "name": "IANet-arm64-windows",
-      "configurePreset": "IANet-arm64-windows"
-    },
-    {
       "name": "IANet-wasm32-emscripten",
       "configurePreset": "IANet-wasm32-emscripten"
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench",
-      "configurePreset": "IANet-x64-windows-msvc-bench",
-      "configuration": "Release",
-      "targets": [
-        "AuxidBench"
-      ]
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench-pgo-gen",
-      "configurePreset": "IANet-x64-windows-msvc-bench-pgo-gen",
-      "configuration": "Release",
-      "targets": [
-        "AuxidBench"
-      ]
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench-pgo-train",
-      "configurePreset": "IANet-x64-windows-msvc-bench-pgo-gen",
-      "configuration": "Release",
-      "targets": [
-        "auxid_bench_pgo_train"
-      ]
-    },
-    {
-      "name": "IANet-x64-windows-msvc-bench-pgo",
-      "configurePreset": "IANet-x64-windows-msvc-bench-pgo",
-      "configuration": "Release",
-      "targets": [
-        "AuxidBench"
-      ]
     },
     {
       "name": "IANet-x64-windows-clang-bench",
@@ -483,22 +346,6 @@
     {
       "name": "IANet-x64-windows-mingw-gcc",
       "configurePreset": "IANet-x64-windows-mingw-gcc",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "IANet-x64-windows",
-      "configurePreset": "IANet-x64-windows",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "IANet-x64-windows-msvc",
-      "configurePreset": "IANet-x64-windows-msvc",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true

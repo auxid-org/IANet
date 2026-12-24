@@ -1,4 +1,17 @@
 // IANet: Cross-Platform Networking Library for C++
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+module;
+
+#include <memory>
+
+#include <auxid/macros.hpp>
 
 /**
  * @file ianet.crypto.cppm
@@ -12,121 +25,39 @@
 export module ianet.crypto;
 
 export import ianet;
+export import :types;
+
+// Only the implementation knows these, because they are made of parts of AWS-LC.
+namespace ianet::crypto
+{
+  struct ContextState;
+  struct SessionState;
+  struct SealerState;
+} // namespace ianet::crypto
 
 export namespace ianet::crypto
 {
   using namespace au;
 
-  inline constexpr usize MAX_TLS_ERROR_MESSAGE_SIZE = 1024U;
-  inline constexpr usize MAX_TLS_CIPHERTEXT_CHUNK_SIZE = 64U * 1024U;
-  inline constexpr usize MAX_TLS_BUFFERED_CIPHERTEXT_SIZE = 1024U * 1024U;
-
-  enum class TlsRole
-  {
-    client,
-    server,
-  };
-
-  /** @brief Peer-authentication policy applied by the TLS context. */
-  enum class TlsPeerVerification
-  {
-    none,
-    certificate,
-    certificate_and_identity,
-  };
-
-  enum class TlsHandshakeState
-  {
-    needs_input,
-    needs_output,
-    complete,
-  };
-
-  enum class TlsIoState
-  {
-    complete,
-    needs_input,
-    needs_output,
-    closed,
-  };
-
-  enum class TlsShutdownState
-  {
-    complete,
-    needs_input,
-    needs_output,
-  };
-
-  /** @brief Whether a local TLS 1.3 key update also asks the peer to update. */
-  enum class TlsKeyUpdateRequest
-  {
-    local_only,
-    request_peer,
-  };
-
-  struct TlsIoResult
-  {
-    TlsIoState state{};
-    usize size{};
-  };
-
-  struct TlsCredentials
-  {
-    String certificate_file;
-    String private_key_file;
-    String trust_store_file;
-  };
-
-  /** @brief Exact TLS 1.3 group and cipher accepted by a context. */
-  struct TlsProfile
-  {
-    String key_exchange_group;
-    String cipher_suite;
-  };
-
-  /** @brief How a client matches the server certificate against the expected DNS name.
-   *  `exact` accepts only an exact subjectAltName dNSName (the default; keep it for
-   *  private PKIs such as IATunnel). `wildcard` additionally accepts a single-label
-   *  RFC 6125 wildcard (`*.example.com` for `api.example.com`), which public CAs
-   *  issue routinely; partial-label wildcards stay rejected and the Subject CN is
-   *  never consulted in either mode. */
-  enum class TlsIdentityMatching
-  {
-    exact,
-    wildcard,
-  };
-
-  struct TlsContextConfig
-  {
-    TlsRole role{};
-    TlsPeerVerification peer_verification{TlsPeerVerification::certificate_and_identity};
-    TlsCredentials credentials;
-    TlsProfile profile;
-    Vec<String> allowed_peer_names;
-    TlsIdentityMatching identity_matching{TlsIdentityMatching::exact};
-  };
-
-  struct TlsNegotiatedProfile
-  {
-    String protocol_version;
-    String key_exchange_group;
-    String cipher_suite;
-    bool peer_verified{};
-    bool session_reused{};
-    bool early_data_accepted{};
-  };
-
   /// @cond INTERNAL
-  struct TlsContext_T
+  struct AU_SEND("its state only has values, and an SSL_CTX, which has a lock") TlsContext_T
   {
-    void *impl{};
+    TlsContext_T();
+    TlsContext_T(const TlsContext_T &) = delete;
+    auto operator=(const TlsContext_T &) -> TlsContext_T & = delete;
     ~TlsContext_T();
+    std::unique_ptr<ContextState> state;
+    AU_INVARIANT(state != nullptr);
   };
 
-  struct TlsSession_T
+  struct AU_SEND("its state only has values, and an SSL, which one thread at a time may use") TlsSession_T
   {
-    void *impl{};
+    TlsSession_T();
+    TlsSession_T(const TlsSession_T &) = delete;
+    auto operator=(const TlsSession_T &) -> TlsSession_T & = delete;
     ~TlsSession_T();
+    std::unique_ptr<SessionState> state;
+    AU_INVARIANT(state != nullptr);
   };
 
   /// @endcond
@@ -135,6 +66,8 @@ export namespace ianet::crypto
   using TlsSession = Box<TlsSession_T>;
 
   [[nodiscard]] auto create_tls_context(const TlsContextConfig &config) -> Result<TlsContext>;
+  /** @brief Another handle to the same context, for a second owner. */
+  [[nodiscard]] auto share_tls_context(const TlsContext &context) -> Result<TlsContext>;
   [[nodiscard]] auto create_tls_session(TlsContext &context, const String &expected_peer_name = {})
       -> Result<TlsSession>;
 
@@ -174,11 +107,16 @@ export namespace ianet::crypto
   };
 
   /// @cond INTERNAL
-  struct InnerSealer_T
+  struct AU_SEND("its state only has keys of its own") InnerSealer_T
   {
-    void *impl{};
+    InnerSealer_T();
+    InnerSealer_T(const InnerSealer_T &) = delete;
+    auto operator=(const InnerSealer_T &) -> InnerSealer_T & = delete;
     ~InnerSealer_T();
+    std::unique_ptr<SealerState> state;
+    AU_INVARIANT(state != nullptr);
   };
+
   /// @endcond
 
   using InnerSealer = Box<InnerSealer_T>;

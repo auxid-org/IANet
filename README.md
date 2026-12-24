@@ -4,7 +4,7 @@
 
   <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
   <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC | Clang-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/compiler-Clang-darkgreen.svg" alt="Compiler"/>
   <img src="https://img.shields.io/badge/platforms-Linux | Windows-darkslateblue.svg" alt="Platforms"/>
 
   <p style="padding-top: 0.2rem;">
@@ -12,11 +12,15 @@
   </p>
 </div>
 
-IANet is a C++20 networking library with TCP and UDP sockets, HTTP/1.x and TLS 1.3. It has no headers to include; you `import ianet;` and the modules you need. Calls that can fail return an [Auxid](https://github.com/IASoft-PVT-LTD/Auxid) `Result<T>`, and nothing throws.
+IANet is a C++20 networking library with TCP and UDP sockets, HTTP/1.x and TLS 1.3. It has no headers to include; you `import ianet;` and the modules you need. Calls that can fail return an [Auxid](https://github.com/auxid-org/libauxid) `Result<T>`, and nothing throws.
+
+All of its code passes the Strict rules of the [Auxid validator](https://github.com/auxid-org/auxid-cli), which looks for wrong memory use and data races before the program runs. The calls to the operating system are in [one file](src/cpp/socket.cpp), and those to AWS-LC in [another](src/modules/ianet.crypto.ssl.cppm). Each says why it is right. Vendored code is not checked.
 
 ## Quick start
 
-You need CMake 3.28 or newer and Clang or MSVC. GCC 15.2 doesn't build IANet yet.
+You need CMake 3.28 or newer and Clang 20 or newer.
+
+In a project made with `auxid new`, one command is enough: `auxid add package ianet`. In any other:
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -26,7 +30,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   IANet
-  GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IANet.git
+  GIT_REPOSITORY https://github.com/auxid-org/IANet.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(IANet)
@@ -101,6 +105,7 @@ Clients check the server's certificate and name unless you turn verification off
 ### Limits
 
 - Addresses are IPv4 strings. There is no DNS lookup.
+- HTTP headers can take up to 64 KiB. `Transfer-Encoding`, such as chunked bodies, is refused.
 - Servers listen on all interfaces.
 - Sockets block. `connection_wait_readable` and `connection_wait_writable` take a timeout, and so does one overload of `socket_client_connect`.
 
@@ -109,14 +114,14 @@ The API reference is at [docs.iasoft.dev/ianet](https://docs.iasoft.dev/ianet).
 ## Building and testing
 
 ```bash
-git clone --recursive https://github.com/IASoft-PVT-LTD/IANet.git
+git clone --recursive https://github.com/auxid-org/IANet.git
 cd IANet
 cmake --preset IANet-x64-linux
 cmake --build --preset IANet-x64-linux --config Release
 ctest --preset IANet-x64-linux --output-on-failure
 ```
 
-[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds and tests with Clang on Linux x64 and MSVC on Windows x64, both at C++20 and C++23, and runs the tests under ASan, UBSan and TSan on Linux. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
+[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds and tests with Clang on Linux x64 and Windows x64, both at C++20 and C++23, and runs the tests under ASan, UBSan and TSan on Linux. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
 
 ## License
 

@@ -1,0 +1,18 @@
+# Settings of the auxid command. Only it reads this file, and passes them on to the other tools.
+
+[project]
+name = "IANet"
+type = "static_lib"
+description = "Cross-platform networking: TCP and UDP sockets, HTTP/1.x and TLS 1.3"
+author = "IASoft (PVT) LTD (contact@iasoft.dev)"
+license = "Apache-2.0"
+
+[validate]
+profile = "strict"
+compliance = "error"
+
+[libraries]
+# Checked in a project of their own, so their marks are taken as true.
+believe = ["libauxid/"]
+# Other people's code. Strict code needs a trusted wrapper to call it.
+exclude = ["libauxid/include/auxid/vendor/", "src/hpp/vendor/", "src/cpp/vendor/"]

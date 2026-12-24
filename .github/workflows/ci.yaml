@@ -87,16 +87,14 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
           TSAN_OPTIONS: halt_on_error=1
 
-  build-windows:
-    # VS 2026's MSVC 14.51 crashes while building Auxid's modules (C1116), so
-    # stay on the v143 toolset.
-    runs-on: windows-2022
+  build-windows-clang:
+    runs-on: windows-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        target: [IANet-x64-windows-msvc]
+        target: [IANet-x64-windows-clang]
         std: [20, 23]
 
     steps:
@@ -108,6 +106,13 @@ jobs:
 
       # AWS-LC assembles its Windows x64 code with NASM.
       - uses: ilammy/setup-nasm@v1
+
+      - name: Install LLVM and Ninja
+        # The image has an older Clang, and Microsoft's library needs Clang 22 or newer.
+        run: choco upgrade llvm ninja -y
+
+      - name: Use that Clang
+        run: echo "PATH=C:\Program Files\LLVM\bin;$env:PATH" >> $env:GITHUB_ENV
 
       - name: Configure
         run: cmake --preset ${{ matrix.target }} -DCMAKE_CXX_STANDARD=${{ matrix.std }}

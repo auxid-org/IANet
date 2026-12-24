@@ -3,11 +3,11 @@ add_library(IANET STATIC
     cpp/connection.cpp
     cpp/context.cpp
     cpp/server.cpp
+    cpp/socket.cpp
     cpp/http.cpp
+    cpp/https.cpp
     cpp/tls_context.cpp
     cpp/crypto.cpp
-    cpp/crypto_tls_profile.cpp
-    cpp/crypto_tls_session.cpp
     cpp/crypto_inner_sealer.cpp
     cpp/vendor/picohttpparser/picohttpparser.c
 )
@@ -17,10 +17,21 @@ target_sources(IANET
         BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
         FILES
             modules/ianet.cppm
+            modules/ianet.socket.cppm
             modules/ianet.tls.cppm
             modules/ianet.crypto.cppm
+            modules/ianet.crypto.types.cppm
             modules/ianet.http.cppm
             modules/ianet.https.cppm
+)
+
+# Parts that nobody else can import.
+target_sources(IANET
+    PRIVATE FILE_SET ianet_internal TYPE CXX_MODULES
+        BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
+        FILES
+            modules/ianet.crypto.ssl.cppm
+            modules/ianet.crypto.state.cppm
 )
 
 target_include_directories(IANET PRIVATE hpp cpp)

@@ -7,8 +7,6 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <iostream>
-
 #include <auxid/macros.hpp>
 
 import auxid;
@@ -16,16 +14,9 @@ import auxid.test;
 
 using namespace au;
 
-int main(int argc, char *argv[])
+auto main() -> int
 {
-  AU_UNUSED(argc);
-  AU_UNUSED(argv);
-
-  auxid::MainThreadGuard _main_thread_guard;
-
-  std::cout << console::GREEN << "\n================================\n";
-  std::cout << "   ianet - Unit Test Suite\n";
-  std::cout << "================================\n" << console::RESET << "\n";
-
+  // SAFETY: the first thing that the main thread does, and it lives until the end.
+  AU_UNSAFE auxid::MainThreadGuard _main_thread_guard;
   return test::TestRegistry::run_all();
 }

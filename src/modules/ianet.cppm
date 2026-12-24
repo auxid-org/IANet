@@ -9,36 +9,10 @@
 
 module;
 
-#include <auxid/macros.hpp>
-
-#if AU_PLATFORM_WINDOWS
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  define WIN32_LEAN_AND_MEAN
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#  pragma comment(lib, "ws2_32.lib")
-#elif AU_PLATFORM_LINUX
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <unistd.h>
-#endif
-
 #include <atomic>
-#include <cstddef>
+#include <memory>
 
-/// @cond INTERNAL
-extern "C"
-{
-  void ianet_tls_session_free(void *tls);
-  int ianet_tls_session_send(void *tls, const unsigned char *data, size_t len, char *error_buffer,
-                             size_t error_buffer_size);
-  int ianet_tls_session_recv(void *tls, unsigned char *buf, size_t len, size_t *out_read, char *error_buffer,
-                             size_t error_buffer_size);
-}
-/// @endcond
+#include <auxid/macros.hpp>
 
 /**
  * @file ianet.cppm
@@ -51,65 +25,36 @@ extern "C"
 export module ianet;
 
 export import auxid;
+export import :socket;
 
 export namespace ianet
 {
   using namespace au;
 
-#if AU_PLATFORM_WINDOWS
-  /** @brief Platform-native socket handle (`SOCKET` on Windows). */
-  using NativeSocket = SOCKET;
-  inline constexpr NativeSocket INVALID_NATIVE_SOCKET = INVALID_SOCKET;
-#else
-  /** @brief Platform-native socket handle (file descriptor on Linux). */
-  using NativeSocket = int;
-  inline constexpr NativeSocket INVALID_NATIVE_SOCKET = -1;
-#endif
-
-  /**
-   * @brief Returns whether @p s is a usable socket handle.
-   * @param s Native socket handle to test.
-   */
-  [[nodiscard]] inline auto native_socket_valid(NativeSocket s) -> bool
+  /// @cond INTERNAL
+  // What stands between a connection and its socket, such as TLS.
+  class AU_SEND("a layer must not depend on the thread that made it") Layer
   {
-#if AU_PLATFORM_WINDOWS
-    return s != INVALID_SOCKET;
-#else
-    return s >= 0;
-#endif
-  }
+public:
+    Layer() = default;
+    Layer(const Layer &) = delete;
+    auto operator=(const Layer &) -> Layer & = delete;
+    virtual ~Layer() = default;
 
-  /**
-   * @brief Closes @p s if it is currently valid.
-   * @param s Native socket handle to close.
-   */
-  inline auto native_socket_close(NativeSocket s) -> void
-  {
-#if AU_PLATFORM_WINDOWS
-    if (s != INVALID_SOCKET)
-      closesocket(s);
-#else
-    if (s >= 0)
-      ::close(s);
-#endif
-  }
-
-  /** @brief Transport protocol for socket clients and servers. */
-  enum class EProtocolType
-  {
-    TCP = 0, ///< Connection-oriented stream sockets.
-    UDP = 1, ///< Datagram sockets (accept is not supported on UDP servers).
+    virtual auto send(const Socket &socket, Span<const u8> data) -> Result<void> = 0;
+    virtual auto receive(const Socket &socket, usize size) -> Result<Vec<u8>> = 0;
+    // Says goodbye to the peer. Nothing follows it.
+    virtual auto close(const Socket &socket) -> void = 0;
   };
 
-  /// @cond INTERNAL
   struct Context_T
   {
-    ~Context_T()
-    {
-#if AU_PLATFORM_WINDOWS
-      WSACleanup();
-#endif
-    }
+    Context_T() = default;
+    Context_T(const Context_T &) = delete;
+    auto operator=(const Context_T &) -> Context_T & = delete;
+    ~Context_T();
+
+    bool started{}; // Whether Winsock has to be cleaned up.
   };
 
   struct SocketClient_T
@@ -119,22 +64,21 @@ export namespace ianet
 
   struct SocketServer_T
   {
-    std::atomic<NativeSocket> sock{INVALID_NATIVE_SOCKET};
+    Socket sock;
+    std::atomic<bool> closed{false};
     EProtocolType protocol{};
     u16 port{};
-
-    ~SocketServer_T()
-    {
-      native_socket_close(sock.exchange(INVALID_NATIVE_SOCKET));
-    }
   };
 
   struct Connection_T
   {
-    NativeSocket sock{};
-    void *tls{};
-
+    Connection_T() = default;
+    Connection_T(const Connection_T &) = delete;
+    auto operator=(const Connection_T &) -> Connection_T & = delete;
     ~Connection_T();
+
+    Socket sock;
+    std::unique_ptr<Layer> layer; // Empty for a plain connection.
   };
 
   /// @endcond
@@ -206,7 +150,11 @@ export namespace ianet
    */
   auto socket_server_accept(SocketServer &server) -> Result<Connection>;
 
-  /** @brief Closes a listening server and unblocks a pending accept. */
+  /**
+   * @brief Closes a listening server and unblocks a pending accept, which may be in another thread.
+   *
+   * The port is free again at the latest when the server is destroyed.
+   */
   auto socket_server_close(SocketServer &server) -> Result<void>;
 
   /**
@@ -253,16 +201,3 @@ export namespace ianet
    */
   auto connection_wait_writable(Connection &connection, u32 timeout_ms) -> Result<bool>;
 } // namespace ianet
-
-/// @cond INTERNAL
-namespace ianet
-{
-  using namespace au;
-  auto __connection_from_socket(NativeSocket sock) -> Result<Connection>;
-  auto __connection_attach_tls(Connection &connection, void *tls) -> void;
-  auto __connection_tls_free(void *tls) -> void;
-  auto __tls_session_send(void *tls, Span<const u8> data) -> Result<void>;
-  auto __tls_session_recv(void *tls, usize size) -> Result<Vec<u8>>;
-} // namespace ianet
-
-/// @endcond

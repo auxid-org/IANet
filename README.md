@@ -16,6 +16,21 @@ IANet is a C++20 networking library with TCP and UDP sockets, HTTP/1.x and TLS 1
 
 All of its code passes the Strict rules of the [Auxid validator](https://github.com/auxid-org/auxid-cli), which looks for wrong memory use and data races before the program runs. The calls to the operating system are in [one file](src/cpp/socket.cpp), and those to AWS-LC in [another](src/modules/ianet.crypto.ssl.cppm). Each says why it is right. Vendored code is not checked.
 
+## Use of AI in IANet
+
+IANet is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of IANet was written this way: by agents, led by IASoft engineers.**
+
+We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
+
+## Status
+
+IANet has no stable API yet, so pin a commit. These are its limits today:
+
+- Addresses are IPv4 strings. There is no DNS lookup.
+- HTTP headers can take up to 64 KiB. `Transfer-Encoding`, such as chunked bodies, is refused.
+- Servers listen on all interfaces.
+- Sockets block. `connection_wait_readable` and `connection_wait_writable` take a timeout, and so does one overload of `socket_client_connect`.
+
 ## Quick start
 
 You need CMake 3.28 or newer and Clang 20 or newer.
@@ -84,7 +99,7 @@ auto main() -> int
 
 IANet and everything linked into it use Auxid's compile flags: no exceptions and no RTTI. They must also share one C++ standard. The default is C++20, so set `CMAKE_CXX_STANDARD` before `FetchContent_MakeAvailable` if you want a newer one. `auxid_setup_project()` turns CMake's module scanning off, which is why the target turns it back on.
 
-## Modules
+## What's in it
 
 | Module | Contents |
 | --- | --- |
@@ -102,13 +117,6 @@ The TLS code runs on [AWS-LC](https://github.com/aws/aws-lc), whose types never 
 
 Clients check the server's certificate and name unless you turn verification off. Names are matched against the subject alternative names only, and wildcards are off until you set `allow_wildcard_peer_names`. Session resumption and early data are disabled.
 
-### Limits
-
-- Addresses are IPv4 strings. There is no DNS lookup.
-- HTTP headers can take up to 64 KiB. `Transfer-Encoding`, such as chunked bodies, is refused.
-- Servers listen on all interfaces.
-- Sockets block. `connection_wait_readable` and `connection_wait_writable` take a timeout, and so does one overload of `socket_client_connect`.
-
 The API reference is at [docs.iasoft.dev/ianet](https://docs.iasoft.dev/ianet).
 
 ## Building and testing
@@ -123,8 +131,16 @@ ctest --preset IANet-x64-linux --output-on-failure
 
 [CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds and tests with Clang on Linux x64 and Windows x64, both at C++20 and C++23, and runs the tests under ASan, UBSan and TSan on Linux. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
 
+After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
+
+## Dependencies
+
+- [Auxid](https://github.com/auxid-org/libauxid), as a git submodule
+- [picohttpparser](https://github.com/h2o/picohttpparser), vendored. It keeps its own license, recorded in its source files
+- [AWS-LC](https://github.com/aws/aws-lc), downloaded at configure time. It has [its own license](https://github.com/aws/aws-lc/blob/main/LICENSE)
+
+The certificates and keys in `tests/fixtures` exist only for the tests.
+
 ## License
 
 Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
-
-The vendored [picohttpparser](https://github.com/h2o/picohttpparser) keeps its own license, recorded in its source files. AWS-LC is downloaded at configure time and has [its own license](https://github.com/aws/aws-lc/blob/main/LICENSE). The certificates and keys in `tests/fixtures` exist only for the tests.

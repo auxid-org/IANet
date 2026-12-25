@@ -114,15 +114,22 @@ namespace ianet
       return answer(::connect(s, reinterpret_cast<const sockaddr *>(&to), static_cast<socklen_t>(sizeof(to))));
     }
 
+    // No two sockets may get the same port, or one takes what is meant for the other. SO_REUSEADDR allows that on
+    // Windows, and for UDP elsewhere too. For TCP, it only takes over a port whose last connections are ending.
     AU_TRUSTED("the option and the address are values of their own, with their sizes")
 
-    auto system_bind(NativeSocket s, u16 port) -> Answer
+    auto system_bind(NativeSocket s, bool stream, u16 port) -> Answer
     {
       const int on = 1;
-      const Answer reuse =
-          answer(::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&on), sizeof(on)));
-      if (reuse.error != 0)
-        return reuse;
+#if AU_PLATFORM_WINDOWS
+      static_cast<void>(stream);
+      const Answer set =
+          answer(::setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char *>(&on), sizeof(on)));
+#else
+      const Answer set = stream ? answer(::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on))) : Answer{};
+#endif
+      if (set.error != 0)
+        return set;
       sockaddr_in to{};
       to.sin_family = AF_INET;
       to.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -323,9 +330,9 @@ namespace ianet
     return set_blocking(true);
   }
 
-  auto Socket::bind(u16 port) const -> Result<void>
+  auto Socket::bind(EProtocolType protocol, u16 port) const -> Result<void>
   {
-    const Answer bound = system_bind(m_native, port);
+    const Answer bound = system_bind(m_native, protocol == EProtocolType::TCP, port);
     if (bound.error != 0)
       return fail("bind failed: {}", bound.error);
     return {};

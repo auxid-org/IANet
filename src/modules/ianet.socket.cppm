@@ -77,7 +77,7 @@ public:
     [[nodiscard]] auto connect(const String &address, u16 port) const -> Result<void>;
     [[nodiscard]] auto connect(const String &address, u16 port, u32 timeout_ms) const -> Result<void>;
     /** @brief Binds to all interfaces. */
-    [[nodiscard]] auto bind(u16 port) const -> Result<void>;
+    [[nodiscard]] auto bind(EProtocolType protocol, u16 port) const -> Result<void>;
     [[nodiscard]] auto listen() const -> Result<void>;
     /** @brief The next connection, or nothing if there is none right now. */
     [[nodiscard]] auto accept() const -> Result<Option<Socket>>;

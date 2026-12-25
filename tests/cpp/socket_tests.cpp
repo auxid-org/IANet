@@ -149,6 +149,17 @@ namespace
     return expect_error(socket_server_accept(listening.server), "not supported for UDP");
   }
 
+  // Also for UDP, and on Windows, where the usual options would let both have it.
+  auto a_port_has_one_server(EProtocolType protocol) -> Result<void>
+  {
+    AU_TRY_VAR(ctx, create_context());
+    AU_TRY_VAR(first, listen_anywhere(ctx, protocol));
+    AU_TRY_DISCARD(expect_error(create_socket_server(ctx, protocol, first.port), "bind failed"));
+    first.server.reset();
+    AU_TRY_DISCARD(create_socket_server(ctx, protocol, first.port));
+    return {};
+  }
+
   auto udp_echo() -> Result<void>
   {
     AU_TRY_VAR(ctx, create_context());
@@ -164,6 +175,8 @@ namespace
     AU_TRY_DISCARD(left.send(ping.as_bytes()));
     Vec<u8> got;
     got.resize(16);
+    AU_TRY_VAR(arrived, right.wait_readable(1000));
+    AU_TRY_DISCARD(expect(arrived, "the datagram arrives in time"));
     AU_TRY_VAR(size, right.receive(got));
     got.resize(size);
     return expect(to_text(got) == "ping", "the datagram arrives");
@@ -190,6 +203,10 @@ namespace
       add_test("accept_after_close_fails", [this]() -> bool { return finish(*this, accept_after_close_fails()); });
       add_test("close_wakes_accept", [this]() -> bool { return finish(*this, close_wakes_accept()); });
       add_test("udp_servers_do_not_accept", [this]() -> bool { return finish(*this, udp_servers_do_not_accept()); });
+      add_test("a_port_has_one_tcp_server",
+               [this]() -> bool { return finish(*this, a_port_has_one_server(EProtocolType::TCP)); });
+      add_test("a_port_has_one_udp_server",
+               [this]() -> bool { return finish(*this, a_port_has_one_server(EProtocolType::UDP)); });
       add_test("udp_echo", [this]() -> bool { return finish(*this, udp_echo()); });
     }
   };

@@ -11,3 +11,4 @@ endif()
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 add_test(NAME TestSuite COMMAND TestSuite WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(TestSuite PROPERTIES TIMEOUT 300)

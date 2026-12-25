@@ -31,7 +31,7 @@ namespace ianet
     server->sock = AU_TRY(Socket::open(protocol));
     server->protocol = protocol;
     server->port = port;
-    AU_TRY_DISCARD(server->sock.bind(port));
+    AU_TRY_DISCARD(server->sock.bind(protocol, port));
     if (protocol == EProtocolType::TCP)
     {
       AU_TRY_DISCARD(server->sock.listen());

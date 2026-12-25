@@ -20,7 +20,14 @@ function(ianet_add_aws_lc)
       SYSTEM
       EXCLUDE_FROM_ALL
   )
+  # Its warnings are errors, and a new compiler has new warnings. Its directories take this option from here, and
+  # IANET does not.
+  get_directory_property(options COMPILE_OPTIONS)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
+    add_compile_options(-Wno-error)
+  endif()
   FetchContent_MakeAvailable(aws_lc)
+  set_directory_properties(PROPERTIES COMPILE_OPTIONS "${options}")
 endfunction()
 
 ianet_add_aws_lc()

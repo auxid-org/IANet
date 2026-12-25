@@ -8,7 +8,7 @@ Auxid containers, state enums, and `Result<T>` diagnostics.
 
 Cross-platform C++20 networking library for Windows and Linux. IANet provides
 socket clients and servers, HTTP/1.x, TLS (via AWS-LC), and HTTPS helpers on
-top of the [Auxid](https://github.com/IASoft-PVT-LTD/Auxid) platform library.
+top of the [Auxid](https://github.com/auxid-org/libauxid) platform library.
 
 ## Module map
 
@@ -34,7 +34,7 @@ types such as `Result<T>`, `String`, and `MainThreadGuard` in your application.
 
 - CMake 3.28+
 - C++20 compiler with module support (MSVC or Clang)
-- [LibAuxid](https://github.com/IASoft-PVT-LTD/Auxid) (included as submodule)
+- [LibAuxid](https://github.com/auxid-org/libauxid) (included as submodule)
 - Doxygen 1.9.8+ on `PATH` when building API reference (1.11+ recommended)
 
 ## Quick start (CMake)
@@ -49,7 +49,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   IANet
-  GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IANet.git
+  GIT_REPOSITORY https://github.com/auxid-org/ianet.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(IANet)

@@ -30,7 +30,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   IANet
-  GIT_REPOSITORY https://github.com/auxid-org/IANet.git
+  GIT_REPOSITORY https://github.com/auxid-org/ianet.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(IANet)
@@ -114,8 +114,8 @@ The API reference is at [docs.iasoft.dev/ianet](https://docs.iasoft.dev/ianet).
 ## Building and testing
 
 ```bash
-git clone --recursive https://github.com/auxid-org/IANet.git
-cd IANet
+git clone --recursive https://github.com/auxid-org/ianet.git
+cd ianet
 cmake --preset IANet-x64-linux
 cmake --build --preset IANet-x64-linux --config Release
 ctest --preset IANet-x64-linux --output-on-failure

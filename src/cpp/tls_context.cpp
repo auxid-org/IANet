@@ -9,7 +9,6 @@
 
 module;
 
-#include <array>
 #include <memory>
 #include <utility>
 
@@ -134,7 +133,9 @@ namespace ianet
       // Waits for more from the peer, and returns how much came.
       auto fill(const Socket &socket) -> Result<usize>
       {
-        std::array<u8, 16 * 1024> buffer{};
+        // Not on the stack: on macOS a frame may not be larger than its guard page.
+        Vec<u8> buffer;
+        buffer.resize(16 * 1024);
         auto received = socket.receive(buffer);
         if (received.is_err())
           return fail(std::move(received.unwrap_err()).ctx("TLS socket"));

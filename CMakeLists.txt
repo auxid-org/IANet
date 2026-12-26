@@ -29,6 +29,7 @@ add_subdirectory(net)
 add_subdirectory(http)
 add_subdirectory(crypto)
 add_subdirectory(tls)
+add_subdirectory(web)
 
 include(cmake/find_deps.cmake)
 

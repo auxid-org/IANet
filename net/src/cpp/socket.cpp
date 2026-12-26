@@ -61,8 +61,11 @@ namespace ianet
     // Windows does not wake up who waits for a connection that another thread shuts down. So look again now and then.
     constexpr int LONGEST_WAIT_MS = AU_PLATFORM_WINDOWS ? 100 : INT_MAX;
 
-    /** @brief Waits until the next try makes sense. An error or the end counts too, because the next call says it. */
-    auto wait_for(NativeSocket socket, bool for_writing, const Deadline &deadline, StringView what) -> Result<void>
+    /**
+     * @brief Waits until the next try makes sense. An error or the end counts too, because the next call says it.
+     * @return Whether the socket is ready. False only means that it is time to look again.
+     */
+    auto wait_for(NativeSocket socket, bool for_writing, const Deadline &deadline, StringView what) -> Result<bool>
     {
       while (true)
       {
@@ -72,7 +75,7 @@ namespace ianet
         if (ready.error != 0 && !system::is_interrupted(ready.error))
           return fail(system::to_error(ready.error, what));
         if (ready.error == 0 && (ready.value > 0 || is_cut))
-          return {};
+          return ready.value > 0;
         if (rest == 0 || (ready.error == 0 && deadline.get_rest_ms() == 0))
           return fail(deadline.to_error(what));
       }
@@ -114,8 +117,12 @@ namespace ianet
       {
         if (!system::is_in_progress(started.error))
           return fail(system::to_error(started.error, what));
-        AU_TRY(wait_for(handle.native(), true, deadline, what));
-        AU_TRY(check(system::take_pending_error(handle.native()), what));
+        bool is_ready = false;
+        while (!is_ready)
+        {
+          is_ready = AU_TRY(wait_for(handle.native(), true, deadline, what));
+          AU_TRY(check(system::take_pending_error(handle.native()), what));
+        }
       }
       if (send_at_once)
         AU_TRY(check(system::set_no_delay(handle.native()), what));
@@ -211,7 +218,7 @@ namespace ianet
       if (sent.has_value())
         done += *sent;
       else
-        AU_TRY(wait_for(m_handle.native(), true, deadline, "cannot send"));
+        AU_TRY_DISCARD(wait_for(m_handle.native(), true, deadline, "cannot send"));
     }
     return {};
   }
@@ -231,7 +238,7 @@ namespace ianet
       const Option<usize> got = AU_TRY(try_read_into(buffer));
       if (got.has_value())
         return *got;
-      AU_TRY(wait_for(m_handle.native(), false, deadline, "cannot receive"));
+      AU_TRY_DISCARD(wait_for(m_handle.native(), false, deadline, "cannot receive"));
     }
   }
 
@@ -311,7 +318,7 @@ namespace ianet
       Option<Connection> accepted = AU_TRY(try_accept());
       if (accepted.has_value())
         return std::move(*accepted);
-      AU_TRY(wait_for(m_handle.native(), false, deadline, "cannot accept a connection"));
+      AU_TRY_DISCARD(wait_for(m_handle.native(), false, deadline, "cannot accept a connection"));
     }
   }
 
@@ -356,7 +363,7 @@ namespace ianet
           return fail(Status::IoError, "{}: only {} of {} bytes went out", what, *sent, message.size());
         return {};
       }
-      AU_TRY(wait_for(m_handle.native(), true, deadline, what));
+      AU_TRY_DISCARD(wait_for(m_handle.native(), true, deadline, what));
     }
   }
 
@@ -379,7 +386,7 @@ namespace ianet
       const Option<Datagram> got = AU_TRY(try_receive_into(buffer));
       if (got.has_value())
         return *got;
-      AU_TRY(wait_for(m_handle.native(), false, deadline, "cannot receive"));
+      AU_TRY_DISCARD(wait_for(m_handle.native(), false, deadline, "cannot receive"));
     }
   }
 

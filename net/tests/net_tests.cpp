@@ -313,6 +313,20 @@ namespace
     return expect(Connection::connect(free, {.timeout_ms = 10000}).is_err(), "nobody listens there");
   }
 
+  // 192.0.2.1 is only for examples (RFC 5737), so nobody answers. Windows once said that it is connected after 100 ms.
+  auto slow_connections_are_not_ready() -> Result<void>
+  {
+    const u64 begin = time::monotonic_ns();
+    const auto made = Connection::connect(Endpoint{AU_TRY(IpAddress::parse("192.0.2.1")), 9}, {.timeout_ms = 400});
+    if (made.is_ok())
+      return fail("nobody is there");
+    // Without a network, the system knows it at once.
+    const u64 taken_ms = (time::monotonic_ns() - begin) / 1000000;
+    if (made.unwrap_err().status() == Status::Timeout)
+      return expect(taken_ms >= 390 && taken_ms < 5000, "not when asked");
+    return expect(made.unwrap_err().status() != Status::InvalidArgument, "a wrong reason");
+  }
+
   auto one_port_one_listener() -> Result<void>
   {
     const Listener first = AU_TRY(Listener::listen(here()));
@@ -543,6 +557,7 @@ namespace
   constexpr std::array TESTS{
       Test{"addresses keep their text", addresses_keep_their_text},
       Test{"addresses get the short form", addresses_get_the_short_form},
+      Test{"slow connections are not ready", slow_connections_are_not_ready},
       Test{"bad addresses are refused", bad_addresses_are_refused},
       Test{"endpoints", endpoints},
       Test{"loopback is known", loopback_is_known},

@@ -23,6 +23,7 @@ if(IANET_BUILD_TESTS)
         target_compile_options(${program} PRIVATE -Wall -Wextra -pedantic -Werror)
         target_compile_definitions(${program} PRIVATE FIXTURES="${IANET_ROOT}/tls/tests/fixtures/")
         if(WIN32)
+            target_compile_definitions(${program} PRIVATE _CRT_SECURE_NO_WARNINGS) # fopen() and others are standard C.
             add_custom_command(TARGET ${program} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:${program}> $<TARGET_FILE_DIR:${program}>
                 COMMAND_EXPAND_LISTS)

@@ -329,6 +329,7 @@ static void check_udp(void)
   expect_ok(ianet_udp_socket_receive(socket, buffer, 4, WAIT_MS, &message, &error), &error, "receive");
   expect(message.size == 3 && message.is_cut == 0 && memcmp(buffer, "abc", 3) == 0, "whole");
 
+  ianet_udp_socket_destroy(socket);
   REFUSED(ianet_udp_socket_open(NULL, &socket, &error));
   REFUSED(ianet_udp_socket_open(&at, NULL, &error));
   REFUSED(ianet_udp_socket_send_to(NULL, "a", 1, &at, 1, &error));

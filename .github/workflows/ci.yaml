@@ -21,34 +21,58 @@ jobs:
       - name: AI-Human-Map.md is up to date
         run: python3 tools/authorship_map.py --check
 
-  build-linux:
-    # apt.llvm.org has no LLVM 20 packages for Ubuntu 26.04 (ubuntu-latest).
+  # Checks the Strict code, with the released auxid command. It builds the project itself, in out/auxid.
+  strict:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [IANet-x64-linux]
-        std: [20, 23]
 
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Install Ninja and Clang 23
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
 
-      - name: Install Clang 20
+      - name: Install the auxid command
+        run: curl -fsSL https://raw.githubusercontent.com/auxid-org/auxid-cli/main/install.sh | sh
+
+      - name: Validate
+        run: PATH="$HOME/.auxid/bin:/usr/lib/llvm-23/bin:$PATH" auxid validate
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ianet-x64-linux]
+        std: [20, 23]
+        clang: [21, 23]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Clang ${{ matrix.clang }}
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo ln -sf /usr/bin/clang-20   /usr/bin/clang
-          sudo ln -sf /usr/bin/clang++-20 /usr/bin/clang++
-          clang --version
+          sudo ./llvm.sh ${{ matrix.clang }}
+          sudo ln -sf /usr/bin/clang-${{ matrix.clang }}   /usr/bin/clang
+          sudo ln -sf /usr/bin/clang++-${{ matrix.clang }} /usr/bin/clang++
           clang++ --version
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Configure
         run: cmake --preset ${{ matrix.target }} -DCMAKE_CXX_STANDARD=${{ matrix.std }}
@@ -59,33 +83,35 @@ jobs:
       - name: Test
         run: ctest --preset ${{ matrix.target }} --output-on-failure
 
+      - name: Use the installed C library with another compiler
+        run: |
+          cmake --install out/build/${{ matrix.target }} --config Release --component ianet --prefix "$PWD/out/ianet"
+          cmake -S c_api/tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_PREFIX_PATH=$PWD/out/ianet"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
+
   sanitizers-linux:
-    # apt.llvm.org has no LLVM 20 packages for Ubuntu 26.04 (ubuntu-latest).
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        preset: [IANet-x64-linux-asan, IANet-x64-linux-ubsan, IANet-x64-linux-tsan]
+        preset: [ianet-x64-linux-asan, ianet-x64-linux-ubsan, ianet-x64-linux-tsan]
 
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
-
-      - name: Install Clang 20
+      - name: Install Ninja and Clang 23
         run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo ln -sf /usr/bin/clang-20   /usr/bin/clang
-          sudo ln -sf /usr/bin/clang++-20 /usr/bin/clang++
-          clang --version
-          clang++ --version
+          sudo ./llvm.sh 23
+          sudo ln -sf /usr/bin/clang-23   /usr/bin/clang
+          sudo ln -sf /usr/bin/clang++-23 /usr/bin/clang++
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
@@ -107,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [IANet-x64-windows-clang]
+        target: [ianet-x64-windows-clang]
         std: [20, 23]
 
     steps:
@@ -135,3 +161,10 @@ jobs:
 
       - name: Test
         run: ctest --preset ${{ matrix.target }} --output-on-failure
+
+      - name: Use the installed C library with another compiler
+        run: |
+          cmake --install out/build/${{ matrix.target }} --config Release --component ianet --prefix "$PWD/out/ianet"
+          cmake -S c_api/tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$PWD/out/ianet"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure

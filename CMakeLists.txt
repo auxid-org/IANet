@@ -24,19 +24,24 @@ endif()
 auxid_setup_project()
 
 option(IANET_BUILD_TESTS "Build unit tests" ${IANET_IS_TOP_LEVEL})
+option(IANET_BUILD_SHARED_C "Build the C API as a shared library, for programs of any compiler" ${IANET_IS_TOP_LEVEL})
 
-add_subdirectory(net)
-add_subdirectory(http)
-add_subdirectory(crypto)
-add_subdirectory(tls)
-add_subdirectory(web)
+set(IANET_PARTS net http crypto tls web CACHE STRING "Which parts to build. web needs net, http and tls")
 
-include(cmake/find_deps.cmake)
+foreach(part IN ITEMS net http crypto tls web) # Each one after those that it needs.
+    if(part IN_LIST IANET_PARTS)
+        add_subdirectory(${part})
+        list(APPEND _ianet_targets ianet-${part})
+    endif()
+endforeach()
+if(TARGET ianet-web AND NOT (TARGET ianet-net AND TARGET ianet-http AND TARGET ianet-tls))
+    message(FATAL_ERROR "IANET_PARTS has web, which also needs net, http and tls")
+endif()
 
-add_subdirectory(src)
-
-if(IANET_BUILD_TESTS)
-    add_subdirectory(tests)
+# It has all parts in it.
+list(LENGTH _ianet_targets _ianet_count)
+if(IANET_BUILD_SHARED_C AND _ianet_count EQUAL 5 AND NOT EMSCRIPTEN)
+    add_subdirectory(c_api)
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sandbox")

@@ -1,7 +1,7 @@
 # Configuration for tools/authorship_map.py. The rules are in docs/AI-HUMAN-MAP-SPEC.md.
 # Top-level keys first: a key after an [[area]] table belongs to that table.
 engineers = ["*@iasoft.dev"]
-excluded = ["src/*/vendor/**"]
+excluded = ["src/*/vendor/**", "http/tests/vendor/**"]
 excluded_label = "vendored third-party code"
 not_code = ["**/*.md", "docs/**", "LICENSE*", "Doxyfile", "**/*.png", "**/*.jpg", "**/*.svg", "**/*.ico", "**/*.crt", "**/*.key", ".vscode/**", "**/package-lock.json", "**/.DS_Store"]
 
@@ -34,11 +34,15 @@ reason = "Written by Claude; merged without a Co-Authored-By trailer"
 
 [[area]]
 name = "Library"
-paths = ["src/**"]
+paths = ["net/src/**", "http/src/**", "crypto/src/**", "tls/src/**", "web/src/**"]
+
+[[area]]
+name = "C API"
+paths = ["include/**", "c_api/src/**"]
 
 [[area]]
 name = "Tests"
-paths = ["tests/**"]
+paths = ["*/tests/**"]
 
 [[area]]
 name = "Build"

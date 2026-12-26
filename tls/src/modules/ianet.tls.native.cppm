@@ -180,6 +180,8 @@ private:
   [[nodiscard]] auto set_server_name(const Session &session, const String &name, bool checks, bool allows_wildcards)
       -> Result<void>;
   [[nodiscard]] auto handshake(const Session &session) -> Step;
+  /** @brief Why handshake() failed. Says what is wrong with a certificate, such as that it has expired. */
+  [[nodiscard]] auto get_handshake_error(const Session &session) -> Error;
   [[nodiscard]] auto write(const Session &session, Span<const u8> data) -> StepResult;
   [[nodiscard]] auto read(const Session &session, Span<u8> into) -> StepResult;
   auto say_goodbye(const Session &session) -> void;

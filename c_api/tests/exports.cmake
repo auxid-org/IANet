@@ -1,0 +1,13 @@
+# Fails if the shared library exports anything else than the functions of ianet.h.
+file(READ "${HEADER}" header)
+string(REGEX MATCHALL "IANET_API [^(;]*ianet_[a-z0-9_]+\\(" declared "${header}")
+list(TRANSFORM declared REPLACE ".*(ianet_[a-z0-9_]+)\\($" "\\1")
+execute_process(COMMAND "${NM}" -g ${DYNAMIC} --defined-only "${LIBRARY}" OUTPUT_VARIABLE symbols COMMAND_ERROR_IS_FATAL ANY)
+string(REGEX MATCHALL "[^ \n]+\n" exported "${symbols}\n")
+list(TRANSFORM exported REPLACE "^_?([^\n]+)\n$" "\\1")
+list(SORT declared)
+list(SORT exported)
+list(LENGTH declared count)
+if(count LESS 180 OR NOT "${declared}" STREQUAL "${exported}")
+    message(FATAL_ERROR "ianet.h declares:\n${declared}\nThe library exports:\n${exported}")
+endif()

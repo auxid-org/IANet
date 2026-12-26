@@ -249,7 +249,10 @@ namespace
     const TlsServerOptions for_server = AU_TRY(server_options("wildcard"));
     const TlsClientOptions for_client = AU_TRY(client_options("ca"));
     Pair pair = AU_TRY(create_pair(for_server, for_client));
-    AU_TRY(expect_status(shake_hands(pair), Status::ValidationFailed, "nobody knows it"));
+    const auto refused = shake_hands(pair);
+    AU_TRY(expect_status(refused, Status::ValidationFailed, "nobody knows it"));
+    AU_TRY(
+        expect(refused.unwrap_err().describe().find("is refused: ") != String::npos, refused.unwrap_err().describe()));
     // It says so to the server, and then it wants to go.
     AU_TRY(expect(AU_TRY(carry(pair.client, pair.server)) > 0, "it says why"));
     AU_TRY(expect(pair.client.wants().close, "it wants to close"));
@@ -265,7 +268,9 @@ namespace
     for (const StringView name : {StringView("127.0.0.2"), StringView("localhost"), StringView("::1")})
     {
       Pair pair = AU_TRY(create_pair(for_server, for_client, name));
-      AU_TRY(expect_status(shake_hands(pair), Status::ValidationFailed, name));
+      const auto refused = shake_hands(pair);
+      AU_TRY(expect_status(refused, Status::ValidationFailed, name));
+      AU_TRY(expect(refused.unwrap_err().describe().find("mismatch") != String::npos, "it is the name"));
     }
     const TlsClientContext context = AU_TRY(TlsClientContext::create(for_client));
     for (const StringView name : {StringView(""), StringView("a b"), StringView("*.example.test")})

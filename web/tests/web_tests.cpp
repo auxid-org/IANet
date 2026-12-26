@@ -438,13 +438,13 @@ namespace
     options.idle_timeout_ms = 300;
     options.request_timeout_ms = 300;
     const WebServer server = AU_TRY(start(options));
+    const u64 begin = time::monotonic_ns();
     const Connection one = AU_TRY(connect_to(server));
     const Connection two = AU_TRY(connect_to(server));
     time::sleep_ms(50);
     const WebClient client = AU_TRY(create_client());
-    const u64 begin = time::monotonic_ns();
     AU_TRY(expect(AU_TRY(client.get(address_of(server, "/hello"))).to_text() == "hello", "its turn comes"));
-    return expect(time::monotonic_ns() - begin > u64{100} * 1000000, "but it had to wait");
+    return expect(time::monotonic_ns() - begin >= u64{290} * 1000000, "but it had to wait");
   }
 
   auto many_clients() -> Result<void>

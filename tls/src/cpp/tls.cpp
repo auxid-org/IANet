@@ -352,7 +352,7 @@ namespace ianet
         return fail(fail_with(Error::with_status(Status::Closed, String("the connection ended in the handshake"))));
       return false;
     }
-    return fail(fail_with(native::to_error(Status::ValidationFailed, "the handshake failed")));
+    return fail(fail_with(native::get_handshake_error(m_state->session)));
   }
 
   auto TlsSession::shake_hands() -> Result<bool>

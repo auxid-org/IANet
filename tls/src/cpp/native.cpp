@@ -31,6 +31,11 @@ module;
 #  include <cstdio>
 #endif
 
+#if AU_PLATFORM_APPLE
+#  include <Security/SecCertificate.h>
+#  include <Security/SecTrust.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -236,8 +241,28 @@ namespace ianet::native
       (void) CertCloseStore(store, 0);
     }
     ERR_clear_error();
+#elif AU_PLATFORM_APPLE
+    // Those that come with macOS. It also has a file with roots, but that one lacks the newer ones.
+    CFArrayRef anchors = nullptr;
+    if (SecTrustCopyAnchorCertificates(&anchors) == errSecSuccess && anchors != nullptr)
+    {
+      for (CFIndex i = 0; i < CFArrayGetCount(anchors); ++i)
+      {
+        auto *const item = static_cast<SecCertificateRef>(const_cast<void *>(CFArrayGetValueAtIndex(anchors, i)));
+        const CFDataRef data = SecCertificateCopyData(item);
+        if (data == nullptr)
+          continue;
+        const u8 *bytes = CFDataGetBytePtr(data);
+        const Certificate root(d2i_X509(nullptr, &bytes, CFDataGetLength(data)));
+        if (root.is_there() && X509_STORE_add_cert(SSL_CTX_get_cert_store(context.get()), root.get()) == 1)
+          ++count;
+        CFRelease(data);
+      }
+      CFRelease(anchors);
+    }
+    ERR_clear_error();
 #else
-    // Where Debian, Fedora, openSUSE, and then macOS, Alpine and the BSDs have them. All in one file.
+    // Where Debian, Fedora, openSUSE, and then Alpine and the BSDs have them. All in one file.
     for (const char *path : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
                              "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"})
     {
@@ -339,6 +364,17 @@ namespace ianet::native
     ERR_clear_error();
     const int result = SSL_do_handshake(session.get());
     return result == 1 ? Step::Done : step_of(session, result);
+  }
+
+  auto get_handshake_error(const Session &session) -> Error
+  {
+    const long verdict = SSL_get_verify_result(session.get());
+    if (verdict == X509_V_OK)
+      return to_error(Status::ValidationFailed, "the handshake failed");
+    ERR_clear_error();
+    const char *reason = X509_verify_cert_error_string(verdict); // Never null.
+    return Error::with_status(Status::ValidationFailed,
+                              String::format("the certificate of the other side is refused: {}", reason));
   }
 
   auto write(const Session &session, Span<const u8> data) -> StepResult

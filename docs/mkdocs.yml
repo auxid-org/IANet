@@ -14,11 +14,11 @@ plugins:
   - mkdoxy:
       projects:
         ianet:
-          src-dirs: ../src/modules ../src/cpp
+          src-dirs: ../net/src/modules ../http/src/modules ../crypto/src/modules ../tls/src/modules ../web/src/modules ../include/ianet
           full-doc: true
           doxy-cfg-file: ../Doxyfile
           doxy-cfg:
-            FILE_PATTERNS: "*.cppm *.cpp"
+            FILE_PATTERNS: "*.cppm *.h"
             RECURSIVE: NO
             EXTRACT_ALL: NO
             INTERNAL_DOCS: NO
@@ -29,10 +29,12 @@ nav:
   - Home: index.md
   - API Reference:
       - Overview: ianet/links.md
-      - Core Module: ianet/ianet_8cppm.md
-      - HTTP Module: ianet/ianet_8http_8cppm.md
-      - TLS Module: ianet/ianet_8tls_8cppm.md
-      - HTTPS Module: ianet/ianet_8https_8cppm.md
+      - ianet.net: ianet/ianet_8net_8cppm.md
+      - ianet.http: ianet/ianet_8http_8cppm.md
+      - ianet.crypto: ianet/ianet_8crypto_8cppm.md
+      - ianet.tls: ianet/ianet_8tls_8cppm.md
+      - ianet.web: ianet/ianet_8web_8cppm.md
+      - C API: ianet/ianet_8h.md
       - ianet Namespace: ianet/namespaceianet.md
       - Namespaces: ianet/namespaces.md
       - Classes: ianet/classes.md

@@ -24,6 +24,8 @@ target_link_libraries(ianet-tls PUBLIC libauxid)
 target_link_libraries(ianet-tls PRIVATE ssl crypto)
 if(WIN32)
     target_link_libraries(ianet-tls PRIVATE ws2_32 crypt32)
+elseif(APPLE)
+    target_link_libraries(ianet-tls PRIVATE "-framework Security" "-framework CoreFoundation")
 endif()
 set_target_properties(ianet-tls PROPERTIES CXX_SCAN_FOR_MODULES ON)
 

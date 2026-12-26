@@ -9,7 +9,7 @@ add_library(IANET STATIC
     cpp/tls_context.cpp
     cpp/crypto.cpp
     cpp/crypto_inner_sealer.cpp
-    cpp/vendor/picohttpparser/picohttpparser.c
+    ../http/tests/vendor/picohttpparser/picohttpparser.c
 )
 
 target_sources(IANET
@@ -34,7 +34,7 @@ target_sources(IANET
             modules/ianet.crypto.state.cppm
 )
 
-target_include_directories(IANET PRIVATE hpp cpp)
+target_include_directories(IANET PRIVATE hpp cpp ../http/tests)
 
 target_link_libraries(IANET PUBLIC libauxid)
 target_link_libraries(IANET PRIVATE IANET::CryptoProvider)

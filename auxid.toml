@@ -15,4 +15,4 @@ compliance = "error"
 # Checked in a project of their own, so their marks are taken as true.
 believe = ["libauxid/"]
 # Other people's code. Strict code needs a trusted wrapper to call it.
-exclude = ["libauxid/include/auxid/vendor/", "src/hpp/vendor/", "src/cpp/vendor/"]
+exclude = ["libauxid/include/auxid/vendor/", "src/hpp/vendor/", "src/cpp/vendor/", "http/tests/vendor/"]

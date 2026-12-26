@@ -27,6 +27,8 @@ option(IANET_BUILD_TESTS "Build unit tests" ${IANET_IS_TOP_LEVEL})
 
 add_subdirectory(net)
 add_subdirectory(http)
+add_subdirectory(crypto)
+add_subdirectory(tls)
 
 include(cmake/find_deps.cmake)
 

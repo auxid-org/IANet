@@ -25,6 +25,8 @@ auxid_setup_project()
 
 option(IANET_BUILD_TESTS "Build unit tests" ${IANET_IS_TOP_LEVEL})
 
+add_subdirectory(net)
+
 include(cmake/find_deps.cmake)
 
 add_subdirectory(src)
